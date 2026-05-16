@@ -1,0 +1,96 @@
+{$F-}
+procedure exit_test_sort_box;
+begin
+  pop_msg(BX_USER+BX_SORT);
+  pop_msg(BX_USER+BX_RESTE);
+  pop_msg(BX_QUIT);
+  box_dispose;
+  reverse_attr;
+  pop_st;
+  restore_box;
+end;
+{$F+}
+procedure exit_reste_box(var pdata;nmsg:word);
+begin
+  exit_test_sort_box;
+end;
+
+procedure exit_sort_box(var pdata;nmsg:word);
+begin
+  is_exit_ok:=true;
+  exit_test_sort_box;
+  kill_menu;
+  kill_menu;
+end;
+
+procedure exit_reste_app(var pdata;nmsg:word);
+begin
+  exit_test_sort_box;
+end;
+
+procedure exit_sort_app(var pdata;nmsg:word);
+begin
+  is_exit_ok:=true;
+  exit_test_sort_box;
+end;
+
+procedure menu_sort(var pdata;nmsg:word);
+begin
+  pop_msg(MN_USER+MN_OPEN);
+  pop_msg(MN_USER+MN_GET);
+  pop_msg(MN_USER+MN_UNT);
+  pop_msg(MN_USER+MN_SORT);
+  pop_msg(MN_USER+MN_SCREEN);
+  pop_msg(MN_USER+MN_GRAPH);
+  pop_msg(MN_USER+MN_DRAW);
+  pop_msg(MN_QUIT);
+end;
+
+procedure init_test_sort;
+begin
+  save_box(3,7,77,17);
+  push_st('CR-ESC/Continuer '+
+          '(ou cliquer sur la souris...sur un bouton)...;');
+  reverse_attr;
+  draw_box(3,7,77,17,BX_DBL,BX_CLS);
+  print_xy(15,10,'Ceci vous fera quitter definitivement le programme...',0);
+end;
+
+procedure run_test_sort;
+var
+  box_ok:p_input_box;
+  box_cancel:p_input_box;
+begin
+  init_box;
+  box_ok:=add_check_box(32,14,'OK',0,BX_USER+BX_SORT);
+  box_cancel:=add_check_box(42,14,'ANNULE',0,BX_USER+BX_RESTE);
+  box_run;
+end;
+
+procedure test_sort(var pdata;nmsg:word);
+begin
+  init_test_sort;
+  push_msg(BX_USER+BX_SORT,exit_sort_box,no_data);
+  push_msg(BX_USER+BX_RESTE,exit_reste_box,no_data);
+  push_msg(BX_QUIT,exit_reste_box,no_data);
+  run_test_sort;
+end;
+
+function can_exit_app(var pdata):boolean;
+var
+  box_ok:p_input_box;
+  box_cancel:p_input_box;
+begin
+  if not(is_exit_ok) then
+      begin
+        init_main;
+        init_test_sort;
+        push_msg(BX_USER+BX_SORT,exit_sort_app,no_data);
+        push_msg(BX_USER+BX_RESTE,exit_reste_app,no_data);
+        push_msg(BX_QUIT,exit_reste_app,no_data);
+        run_test_sort;
+        run_main;
+      end;
+  can_exit_app:=is_exit_ok;
+end;
+

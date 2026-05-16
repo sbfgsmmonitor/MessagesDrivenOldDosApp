@@ -1,0 +1,466 @@
+{$F-}
+procedure seek_compatib_drv;
+begin
+  ptr_compatib_drv:=1;
+  while compatib_drv[ptr_compatib_drv]<>screen_context.cur_graph_drv do
+  begin
+    inc(ptr_compatib_drv);
+    while compatib_drv[ptr_compatib_drv]<>255 do
+      inc(ptr_compatib_drv);
+    inc(ptr_compatib_drv);
+  end;
+  nbr_compatib_drv:=1;
+  while compatib_drv[ptr_compatib_drv+nbr_compatib_drv]<>255 do
+    inc(nbr_compatib_drv);
+end;
+
+function get_first_graph_mod(wgraph_drv:integer):byte;
+var
+  i:byte;
+begin
+  i:=1;
+  while (i<=max_graph_mod) and (graph_mod[i].drv_ord<>wgraph_drv) do
+    inc(i);
+  get_first_graph_mod:=i;
+end;
+
+function get_max_graph_mod(wgraph_drv:integer):byte;
+var
+  i,j:byte;
+begin
+  i:=get_first_graph_mod(wgraph_drv);
+  j:=0;
+  while (i<=max_graph_mod) and (graph_mod[i].drv_ord=wgraph_drv) do
+  begin
+    inc(j);
+    inc(i);
+  end;
+  get_max_graph_mod:=j;
+end;
+
+function get_graph_mod_lib(wgraph_drv,wgraph_mod:integer):string;
+var
+  i:byte;
+begin
+  if (wgraph_drv=0) or (wgraph_mod>get_max_graph_mod(wgraph_drv)) then
+      get_graph_mod_lib:=''
+    else
+      begin
+        i:=get_first_graph_mod(wgraph_drv)+wgraph_mod-1;
+        get_graph_mod_lib:=graph_mod[i].mod_lib;
+      end;
+end;
+
+function get_graph_mod_res(wgraph_drv,wgraph_mod:integer):string;
+var
+  i:byte;
+begin
+  if (wgraph_drv=0) or (wgraph_mod>get_max_graph_mod(wgraph_drv)) then
+      get_graph_mod_res:=''
+    else
+      begin
+        i:=get_first_graph_mod(wgraph_drv)+wgraph_mod-1;
+        get_graph_mod_res:=res_tab[graph_mod[i].res_num];
+      end;
+end;
+
+function get_graph_mod_pal(wgraph_drv,wgraph_mod:integer):string;
+var
+  i:byte;
+begin
+  if (wgraph_drv=0) or (wgraph_mod>get_max_graph_mod(wgraph_drv)) then
+      get_graph_mod_pal:=''
+    else
+      begin
+        i:=get_first_graph_mod(wgraph_drv)+wgraph_mod-1;
+        get_graph_mod_pal:=pal_tab[graph_mod[i].pal_num];
+      end;
+end;
+
+procedure free_msg_ecran;
+begin
+  box_dispose;
+  pop_msg(BX_USER+BX_CANCEL);
+  pop_msg(BX_USER+BX_OK);
+  pop_msg(BX_QUIT);
+  restore_box;
+end;
+{$F+}
+procedure on_annuler_ecran(var pdata;nmsg:word);
+begin
+  free_msg_ecran;
+  with screen_context do
+  begin
+    cur_graph_drv:=graph_drv_sav;
+    cur_graph_mod:=graph_mod_sav;
+  end;
+end;
+
+procedure on_valider_ecran(var pdata;nmsg:word);
+var
+  f:boolean;
+  x,y:integer;
+begin
+  with screen_context do
+  begin
+    f:=true;
+    if f then
+        f:=cur_graph_drv<>0;
+    if f then
+        f:=cur_graph_mod<>0;
+    if f then
+        begin
+          x:=cur_graph_drv;
+          y:=cur_graph_mod;
+          detectgraph(x,y);
+          f:=graphresult=grOk;
+        end;
+  end;
+  if f then
+      free_msg_ecran;
+end;
+{$F-}
+procedure update_cur_graph_mod(n:byte);
+begin
+  with screen_context do
+  begin
+    cur_graph_mod:=n;
+    print_xy(33,6,get_graph_mod_lib(cur_graph_drv,cur_graph_mod),
+             12);
+    print_xy(61,6,get_graph_mod_res(cur_graph_drv,cur_graph_mod),
+             10);
+    print_xy(22,9,get_graph_mod_pal(cur_graph_drv,cur_graph_mod),
+             46);
+  end;
+end;
+
+procedure print_screen_config;
+begin
+  print_xy(4,4,'Valeurs courantes:',0);
+  print_xy(4,6,'Ecran :',0);
+  draw_box(12,5,23,7,BX_DFT,BX_DFT);
+  with screen_context do
+  begin
+    print_xy(13,6,graph_drv[cur_graph_drv],0);
+    print_xy(25,6,'Mode :',0);
+    draw_box(32,5,45,7,BX_DFT,BX_DFT);
+    print_xy(33,6,get_graph_mod_lib(cur_graph_drv,cur_graph_mod),0);
+    print_xy(47,6,'Resolution :',0);
+    draw_box(60,5,71,7,BX_DFT,BX_DFT);
+    print_xy(61,6,get_graph_mod_res(cur_graph_drv,cur_graph_mod),0);
+    print_xy(4,9,'Palette; Pages :',0);
+    draw_box(21,8,68,10,BX_DFT,BX_DFT);
+    print_xy(22,9,get_graph_mod_pal(cur_graph_drv,cur_graph_mod),0);
+  end;
+end;
+
+function cur_ptr_graph_drv:byte;
+var
+  i:byte;
+begin
+  i:=ptr_compatib_drv;
+  while compatib_drv[i]<>screen_context.cur_graph_drv do
+    inc(i);
+  cur_ptr_graph_drv:=i-ptr_compatib_drv+1;
+end;
+{$F+}
+procedure print_graph_drv_name(var pdata;n:word;whilite:boolean);
+var
+  wcol,wlin,wlen,whei:byte;
+  wnbr,wcur:word;
+  wsel:boolean;
+begin
+  if whilite then
+      reverse_attr;
+  write(graph_drv[compatib_drv[ptr_compatib_drv+n-1]]);
+  if whilite then
+      with screen_context do
+      begin
+        reverse_attr;
+        if cur_graph_drv<>compatib_drv[ptr_compatib_drv+n-1] then
+            begin
+              cur_graph_drv:=compatib_drv[ptr_compatib_drv+n-1];
+              print_xy(13,6,graph_drv[cur_graph_drv],10);
+              update_cur_graph_mod(1);
+              get_select_box(box_mod_list,wcol,wlin,wlen,whei,wnbr,
+                             wcur,wsel);
+              put_select_box(box_mod_list,wcol,wlin,wlen,whei,
+                             get_max_graph_mod(cur_graph_drv),
+                             1,wsel);
+              redraw_box(box_mod_list);
+            end;
+      end;
+end;
+
+procedure print_graph_mod_name(var pdata;n:word;whilite:boolean);
+begin
+  with screen_context do
+  begin
+    if whilite then
+        reverse_attr;
+    write(get_graph_mod_lib(cur_graph_drv,n));
+    if whilite then
+        begin
+          reverse_attr;
+          if cur_graph_mod<>n then
+              update_cur_graph_mod(n);
+        end;
+  end;
+end;
+
+function exit_on_graph_drv(var pdata;n:word):boolean;
+var
+  x,y:integer;
+begin
+  with screen_context do
+  begin
+    y:=0;
+    x:=cur_graph_drv;
+    detectgraph(x,y);
+    exit_on_graph_drv:=graphresult=grOk;
+  end;
+end;
+
+function exit_on_graph_mod(var pdata;n:word):boolean;
+var
+  x,y:integer;
+begin
+  with screen_context do
+  begin
+    x:=cur_graph_drv;
+    y:=cur_graph_mod;
+    detectgraph(x,y);
+    exit_on_graph_mod:=graphresult=grOk;
+  end;
+end;
+
+procedure init_ecran(var pdata;nmsg:word);
+var
+  box_ok,box_cancel:p_input_box;
+begin
+  with screen_context do
+  begin
+    init_main;
+    graph_drv_sav:=cur_graph_drv;
+    graph_mod_sav:=cur_graph_mod;
+    save_box(3,3,77,24);
+    draw_box(3,3,77,24,BX_DBL,BX_CLS);
+    print_screen_config;
+    print_xy(21,11,'Pilotes:',0);
+    print_xy(49,11,'Modes:',0);
+    push_msg(BX_USER+BX_CANCEL,on_annuler_ecran,no_data);
+    push_msg(BX_USER+BX_OK,on_valider_ecran,no_data);
+    push_msg(BX_QUIT,on_annuler_ecran,no_data);
+    init_box;
+    box_drv_list:=add_select_box(21,12,20,9,print_graph_drv_name,no_data,
+                                 exit_on_graph_drv,nbr_compatib_drv,
+                                 cur_ptr_graph_drv,true);
+    box_mod_list:=add_select_box(49,12,14,9,print_graph_mod_name,no_data,
+                                 exit_on_graph_mod,
+                                 get_max_graph_mod(cur_graph_drv),
+                                 cur_graph_mod,true);
+    box_ok:=add_check_box(30,21,'OK',4,BX_USER+BX_OK);
+    box_cancel:=add_check_box(45,21,'ANNULER',0,BX_USER+BX_CANCEL);
+    box_run;
+    run_main;
+  end;
+end;
+{$F-}
+procedure free_msg_graph;
+begin
+  box_dispose;
+  pop_msg(BX_USER+BX_CANCEL);
+  pop_msg(BX_USER+BX_OK);
+  pop_msg(BX_QUIT);
+  restore_box;
+end;
+
+procedure graph_warning(s:string);
+begin
+  init_warning_file;
+  print_xy(3+(73-length(s)) div 2,10,s,0);
+  run_warning_file;
+  redraw_box(graph_box_ok);
+end;
+
+function valid_col_choice:boolean;
+var
+  f:boolean;
+begin
+  with graph_context do
+  begin
+    f:=true;
+    if f then
+        if cur_graph_coul=cur_graph_back then
+            begin
+              f:=false;
+              graph_warning('Couleurs de fond et de trac‚'+
+                            ' doivent etre diff‚rentes');
+            end;
+    if f then
+        if cur_graph_axes=cur_graph_back then
+            begin
+              f:=false;
+              graph_warning('Couleurs de fond et des axes'+
+                            ' doivent etre diff‚rentes');
+            end;
+    valid_col_choice:=f;
+  end;
+end;
+{$F+}
+procedure on_annuler_graph(var pdata;nmsg:word);
+begin
+  free_msg_graph;
+  with graph_context do
+  begin
+    cur_graph_typ:=graph_typ_sav;
+    cur_graph_coul:=graph_coul_sav;
+    cur_graph_back:=graph_back_sav;
+    cur_graph_axes:=graph_axes_sav;
+  end;
+end;
+
+procedure on_valider_graph(var pdata;nmsg:word);
+begin
+  if valid_col_choice then
+      free_msg_graph;
+end;
+
+procedure print_typ_graph_name(var pdata;wlin:word;whilite:boolean);
+begin
+  if whilite then
+      reverse_attr;
+  write(graph_typ_tab[wlin]);
+  if whilite then
+      begin
+        reverse_attr;
+        graph_context.cur_graph_typ:=wlin;
+      end;
+end;
+
+function exit_on_graph_typ(var pdata;n:word):boolean;
+begin
+  exit_on_graph_typ:=true;
+end;
+
+procedure print_color_lib(var pdata;wlin:word;whilite:boolean;nbcoul:byte);
+begin
+  if whilite then
+      reverse_attr;
+  with screen_context do
+    case nbcoul of
+      3:
+      case cur_pal_num of
+        0..3:write(color_lib[pal_coul_tab[cur_pal_num][wlin]]);
+        4,9,10:write(color_lib[pal_coul_tab[4][wlin]]);
+        8:write(color_lib[wlin-1]);
+        else
+          write(color_lib[wlin-1]);
+      end;
+      16:
+      case cur_pal_num of
+        0..3:write(color_lib[wlin-1]);
+        4,9,10:write(color_lib[pal_coul_tab[4][wlin]]);
+        8:write(color_lib[wlin-1]);
+        else
+          write(color_lib[wlin-1]);
+      end;
+    end;
+  if whilite then
+      reverse_attr;
+end;
+
+procedure print_coul_name(var pdata;wlin:word;whilite:boolean);
+begin
+  print_color_lib(pdata,wlin,whilite,3);
+  if whilite then
+      graph_context.cur_graph_coul:=wlin;
+end;
+
+procedure print_back_name(var pdata;wlin:word;whilite:boolean);
+begin
+  print_color_lib(pdata,wlin,whilite,16);
+  if whilite then
+      graph_context.cur_graph_back:=wlin;
+end;
+
+procedure print_axes_name(var pdata;wlin:word;whilite:boolean);
+begin
+  print_color_lib(pdata,wlin,whilite,3);
+  if whilite then
+      graph_context.cur_graph_axes:=wlin;
+end;
+
+function exit_on_graph_coul(var pdata;n:word):boolean;
+begin
+  exit_on_graph_coul:=valid_col_choice;
+end;
+
+function exit_on_graph_back(var pdata;n:word):boolean;
+begin
+  exit_on_graph_back:=valid_col_choice;
+end;
+
+function exit_on_graph_axes(var pdata;n:word):boolean;
+begin
+  exit_on_graph_axes:=valid_col_choice;
+end;
+
+function cur_pal_max_col(x:word):word;
+begin
+  with screen_context do
+  begin
+    cur_pal_num:=get_first_graph_mod(cur_graph_drv)+cur_graph_mod-1;
+    cur_pal_num:=graph_mod[cur_pal_num].pal_num;
+    case cur_pal_num of
+      0..3:cur_pal_max_col:=3+x*13;
+      4,9,10:cur_pal_max_col:=2;
+      8:cur_pal_max_col:=4;
+      else
+        cur_pal_max_col:=16;
+    end;
+  end;
+end;
+
+procedure init_typ_graph(var pdata;nmsg:word);
+var
+  box_cancel,
+  box_typ_list,box_coul_list,box_back_list,box_axes_list:p_input_box;
+begin
+  with graph_context do
+  begin
+    init_main;
+    graph_typ_sav:=cur_graph_typ;
+    graph_coul_sav:=cur_graph_coul;
+    graph_back_sav:=cur_graph_back;
+    graph_axes_sav:=cur_graph_axes;
+    save_box(1,3,80,24);
+    draw_box(1,3,80,24,BX_DBL,BX_CLS);
+    print_screen_config;
+    print_xy(2,12,'Type de trac‚ :',0);
+    print_xy(41,12,'Couleur de trac‚ :',0);
+    print_xy(4,15,'Couleur de fond :',0);
+    print_xy(41,15,'Couleur des axes :',0);
+    push_msg(BX_USER+BX_CANCEL,on_annuler_graph,no_data);
+    push_msg(BX_USER+BX_OK,on_valider_graph,no_data);
+    push_msg(BX_QUIT,on_annuler_graph,no_data);
+    init_box;
+    box_typ_list:=add_drop_box(18,11,22,8,print_typ_graph_name,no_data,
+                                exit_on_graph_typ,max_graph_typ,
+                                cur_graph_typ,true);
+    box_coul_list:=add_drop_box(60,11,18,8,print_coul_name,no_data,
+                                 exit_on_graph_coul,cur_pal_max_col(0),
+                                 cur_graph_coul,true);
+    box_back_list:=add_drop_box(22,14,18,8,print_back_name,no_data,
+                                 exit_on_graph_back,cur_pal_max_col(1),
+                                 cur_graph_back,true);
+    box_axes_list:=add_drop_box(60,14,18,8,print_axes_name,no_data,
+                                 exit_on_graph_axes,cur_pal_max_col(0),
+                                 cur_graph_axes,true);
+    graph_box_ok:=add_check_box(30,21,'OK',4,BX_USER+BX_OK);
+    box_cancel:=add_check_box(45,21,'ANNULER',0,BX_USER+BX_CANCEL);
+    box_run;
+    run_main;
+  end;
+end;
+

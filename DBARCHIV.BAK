@@ -1,0 +1,10 @@
+@echo off
+echo Introduire disquette de sauvegarde ...
+pause
+make -n -DdbFILE=dbmouse.tpl -fdbarchiv.ma1
+make -n -DdbFILE=dbrun.tpl -fdbarchiv.ma1
+make -n -DdbFILE=dbbox.tpl -fdbarchiv.ma1
+make -n -DdbFILE=dbmenu.tpl -fdbarchiv.ma1
+make -n -DdbFILE=dbdialog.pas -fdbarchiv.ma1
+echo ok > dblast.arc
+

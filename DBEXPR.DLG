@@ -1,0 +1,154 @@
+function valid_exp(wexp:string;typ_exp:char):boolean;
+var
+  c_exp:p_tab_exec;
+begin
+  with dir_context^ do
+  begin
+    c_exp:=compil_exp(f_dbf,wexp,typ_exp);
+    if c_exp=nil then
+        begin
+          init_warning_file;
+          print_xy(15,8,'Erreur dans expression ',0);
+          case typ_exp of
+            'C':write('"Libell‚ de colonnes"');
+            'N':write('"Valeurs numeriques"');
+            'L':write('"Filtrage enrgistrements"');
+          end;
+          print_xy(3+(73-length(err_msg)) div 2,10,'"'+err_msg+'"',0);
+          run_warning_file;
+          if saisir_box_ok<>nil then
+              redraw_box(saisir_box_ok);
+          valid_exp:=false;
+        end
+      else
+        begin
+          free_exp(c_exp);
+          valid_exp:=true;
+        end;
+  end;
+end;
+{$F+}
+function valid_log_exp(var wstr:string):boolean;
+begin
+  valid_log_exp:=valid_exp(wstr,'L');
+end;
+
+function valid_num_exp(var wstr:string):boolean;
+begin
+  valid_num_exp:=valid_exp(wstr,'N');
+end;
+
+function valid_str_exp(var wstr:string):boolean;
+begin
+  valid_str_exp:=valid_exp(wstr,'C');
+end;
+
+function valid_unt_exp(var wstr:string):boolean;
+begin
+  valid_unt_exp:=true;
+end;
+{$F-}
+procedure free_msg_saisie;
+begin
+  saisir_box_ok:=nil;
+  box_dispose;
+  pop_msg(BX_USER+BX_CANCEL);
+  pop_msg(BX_USER+BX_OK);
+  pop_msg(BX_QUIT);
+  restore_box;
+  close_dbf(dir_context^.f_dbf);
+end;
+{$F+}
+procedure on_annuler_saisie(var pdata;nmsg:word);
+begin
+  free_msg_saisie;
+  with dir_context^ do
+  begin
+    log_exp:=log_sav;
+    num_exp:=num_sav;
+    str_exp:=str_sav;
+  end;
+end;
+
+function is_expr_dbf_ok:boolean;
+var
+  f:boolean;
+begin
+  f:=false;
+  if dir_context<>nil then
+      with dir_context^ do
+      begin
+        f:=true;
+        if f then
+            f:=valid_log_exp(log_exp);
+        if f then
+            f:=valid_num_exp(num_exp);
+        if f then
+            f:=valid_str_exp(str_exp);
+      end;
+  is_expr_dbf_ok:=f;
+end;
+
+procedure on_valider_saisie(var pdata;nmsg:word);
+begin
+  if is_expr_dbf_ok then
+      free_msg_saisie;
+end;
+
+procedure print_dbf_fld(var pdata;n:word;f:boolean);
+var
+  s:string;
+begin
+  with dir_context^ do
+  begin
+    s:=get_field_name(f_dbf,n);
+    write('[',get_field_type(f_dbf,s),'] ');
+    if f then
+        reverse_attr;
+    write(s);
+    if f then
+        reverse_attr;
+  end;
+end;
+
+function exit_dbf_fld(var pdata;n:word):boolean;
+begin
+  exit_dbf_fld:=true;
+end;
+
+procedure init_saisie(var pdata;nmsg:word);
+var
+  box_log,box_num,box_str,box_fld,box_cancel:p_input_box;
+begin
+  if is_init_dbf_ok then
+      with dir_context^ do
+      begin
+        init_main;
+        log_sav:=log_exp;
+        num_sav:=num_exp;
+        str_sav:=str_exp;
+        save_box(3,3,77,24);
+        draw_box(3,3,77,24,BX_DBL,BX_CLS);
+        print_xy(4,4,'Fichier courant:',0);
+        draw_box(4,5,76,7,BX_DFT,BX_DFT);
+        print_xy(5,6,cur_dbf,-71);
+        print_xy(4,8,'Expression de filtrage:',0);
+        print_xy(4,12,'Expression donnant valeur numerique:',0);
+        print_xy(4,16,'Expression pour libell‚ colonnes:',0);
+        print_xy(61,8,'Liste Champs:',0);
+        push_msg(BX_USER+BX_CANCEL,on_annuler_saisie,no_data);
+        push_msg(BX_USER+BX_OK,on_valider_saisie,no_data);
+        push_msg(BX_QUIT,on_annuler_saisie,no_data);
+        init_box;
+        box_log:=add_input_box(4,9,log_exp,57,valid_log_exp);
+        box_num:=add_input_box(4,13,num_exp,57,valid_num_exp);
+        box_str:=add_input_box(4,17,str_exp,57,valid_str_exp);
+        saisir_box_ok:=add_check_box(30,21,'OK',4,BX_USER+BX_OK);
+        box_cancel:=add_check_box(45,21,'ANNULER',0,BX_USER+BX_CANCEL);
+        box_fld:=add_select_box(61,9,16,12,print_dbf_fld,no_data,exit_dbf_fld,
+                                dbf_fields(f_dbf),1,false);
+        box_run;
+        run_main;
+      end;
+end;
+

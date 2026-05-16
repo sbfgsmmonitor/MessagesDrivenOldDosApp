@@ -1,0 +1,661 @@
+procedure fill_dir_list(wdir:p_dir;wpath:string);
+var
+  wsdir,ws1dir:p_dir;
+  f:searchrec;
+begin
+  findfirst(wpath+wdir^.dir_name+'\*.*',directory,f);
+  wsdir:=nil;
+  while doserror<>18 do
+  begin
+    if (pos('.',f.name)<>1) and (f.attr=directory) then
+        begin
+          inc(dir_nbr);
+          if wsdir=nil then
+              begin
+                new(wsdir);
+                wdir^.sub_dir:=wsdir;
+                wsdir^.same_level:=nil;
+              end
+            else
+              begin
+                if wsdir^.dir_name>f.name then
+                    begin
+                      wsdir:=wdir^.sub_dir;
+                      ws1dir:=nil;
+                    end
+                  else
+                    begin
+                      ws1dir:=wsdir;
+                      wsdir:=wsdir^.same_level;
+                    end;
+                while (wsdir<>nil) and (wsdir^.dir_name<f.name) do
+                begin
+                  ws1dir:=wsdir;
+                  wsdir:=wsdir^.same_level;
+                end;
+                new(wsdir);
+                if ws1dir=nil then
+                    begin
+                      wsdir^.same_level:=wdir^.sub_dir;
+                      wdir^.sub_dir:=wsdir;
+                    end
+                  else
+                    begin
+                      wsdir^.same_level:=ws1dir^.same_level;
+                      ws1dir^.same_level:=wsdir;
+                    end;
+              end;
+          wsdir^.dir_name:=f.name;
+          wsdir^.last_son:=false;
+          wsdir^.sub_dir:=nil;
+        end;
+    findnext(f);
+  end;
+  while (wsdir<>nil) and (wsdir^.same_level<>nil) do
+    wsdir:=wsdir^.same_level;
+  if wsdir<>nil then
+      begin
+        wsdir^.last_son:=true;
+        wsdir^.same_level:=wdir; (* Le dernier fils pointe sur son p‚re *)
+        wsdir:=wdir^.sub_dir;
+        while wsdir<>wdir do
+        begin
+          fill_dir_list(wsdir,wpath+wdir^.dir_name+'\');
+          wsdir:=wsdir^.same_level;
+        end;
+      end;
+end;
+
+function free_old_dir_list(wdir:p_dir):p_dir;
+var
+  wsdir:p_dir;
+begin
+  if wdir<>nil then
+      begin
+        if wdir^.sub_dir<>nil then
+            begin
+              wsdir:=wdir^.sub_dir;
+              while wsdir<>nil do
+                wsdir:=free_old_dir_list(wsdir);
+            end;
+        if wdir^.last_son then
+            wsdir:=nil
+          else
+            wsdir:=wdir^.same_level;
+        dispose(wdir);
+      end
+    else
+      wsdir:=nil;
+  free_old_dir_list:=wsdir;
+end;
+{$F+}
+procedure exit_wrng_unit_box(var pdata;nmsg:word);
+var
+  c_l:^string;
+begin
+  c_l:=@pdata;
+  pop_msg(BX_USER+BX_NOTREADY);
+  pop_msg(BX_QUIT);
+  box_dispose;
+  reverse_attr;
+  pop_st;
+  restore_box;
+  redraw_box(file_box_ok);
+end;
+{$F-}
+procedure init_fill_dir_list(new_unit_disk:char);
+begin
+  if root_dir<>nil then
+      root_dir:=free_old_dir_list(root_dir);
+  fil_nbr:=0;
+  new(root_dir);
+  with root_dir^ do
+  begin
+    dir_name:=new_unit_disk+':';
+    last_son:=true;
+    same_level:=nil;
+    sub_dir:=nil;
+  end;
+  dir_nbr:=1;
+  fill_dir_list(root_dir,'');
+end;
+
+procedure fill_file_name(dir_context:p_dir_context);
+var
+  f:searchrec;
+  i,i1:byte;
+  nf1:word;
+  wfile_tab,w1file_tab:p_file;
+  f_name,x:string[12];
+begin
+  with dir_context^ do
+  begin
+    cur_1fil:=0;
+    fil_nbr:=0;
+    i:=0;
+    wfile_tab:=files_list;
+    findfirst(long_name+cur_dir^.dir_name+'\*.*',
+              anyfile xor directory xor sysfile xor volumeID,f);
+    while doserror<>18 do
+    begin
+      if f.attr and (directory or sysfile or volumeID)=0 then
+          begin
+            inc(fil_nbr);
+            inc(i);
+            if (i>16) or (wfile_tab=nil) then
+                begin
+                  i:=1;
+                  if wfile_tab=nil then
+                      begin
+                        new(wfile_tab);
+                        if files_list=nil then
+                            files_list:=wfile_tab;
+                        wfile_tab^.next_tab:=nil;
+                      end
+                    else
+                      begin
+                        if wfile_tab^.next_tab=nil then
+                            begin
+                              new(wfile_tab^.next_tab);
+                              wfile_tab^.next_tab^.next_tab:=nil;
+                            end;
+                        wfile_tab:=wfile_tab^.next_tab;
+                      end;
+                end;
+            f_name:=f.name;
+            w1file_tab:=files_list;
+            nf1:=0;
+            i1:=0;
+            while nf1<fil_nbr-1 do
+            begin
+              inc(nf1);
+              inc(i1);
+              if i1>16 then
+                  begin
+                    i1:=1;
+                    w1file_tab:=w1file_tab^.next_tab;
+                  end;
+              with w1file_tab^ do
+                if file_name[i1]>f_name then
+                    begin
+                      x:=f_name;
+                      f_name:=file_name[i1];
+                      file_name[i1]:=x;
+                    end;
+            end;
+            wfile_tab^.file_name[i]:=f_name;
+          end;
+      findnext(f);
+    end;
+  end;
+end;
+
+procedure fill_and_update_file;
+var
+  wcol,wlin,wlen,whei:byte;
+  wnbr,wcur:word;
+  wsel:boolean;
+begin
+  with dir_context^ do
+  begin
+     fill_file_name(dir_context);
+     get_select_box(box_file_list,wcol,wlin,wlen,whei,wnbr,
+                    wcur,wsel);
+     put_select_box(box_file_list,wcol,wlin,wlen,whei,fil_nbr,
+                    1,wsel);
+     redraw_box(box_file_list);
+     is_update_file_box:=false;
+     loop_counter:=0;
+     last_updated_dir:=cur_lin;
+  end;
+end;
+{$F+}
+procedure update_file_box(var pdata;nmsg:word);
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  with dir_context^ do
+    if dir_is_changing then
+        begin
+          loop_counter:=0;
+          dir_is_changing:=false;
+        end
+      else
+        begin
+          if is_update_file_box then
+              begin
+                if loop_counter<201 then
+                    inc(loop_counter);
+                if (loop_counter>200) then
+                    fill_and_update_file;
+              end;
+        end;
+  post_message(BX_USER+BX_LOOPDRAWFILE);
+end;
+
+procedure print_dir_name(var pdata;n:word;whilite:boolean);
+var
+  dir_context:p_dir_context;
+  i:byte;
+begin
+  dir_context:=@pdata;
+  with dir_context^ do
+  begin
+    if (n<cur_lin) or (cur_lin=0) then
+        begin
+          cur_lev:=0;
+          cur_dir:=root_dir;
+          cur_lin:=1;
+          long_name:='';
+        end;
+    if not(is_update_file_box) then
+        is_update_file_box:=n<>last_updated_dir;
+    while (cur_dir<>nil) and (cur_lin<n) do
+    begin
+      inc(cur_lin);
+      p_trait[cur_lev]:=cur_dir^.last_son;
+      if cur_dir^.sub_dir<>nil then
+          begin
+            inc(cur_lev);
+            p_long[cur_lev]:=length(long_name);
+            long_name:=long_name+cur_dir^.dir_name+'\';
+            cur_dir:=cur_dir^.sub_dir;
+          end
+        else
+          begin
+            while cur_dir^.last_son do
+            begin
+              long_name[0]:=chr(p_long[cur_lev]);
+              dec(cur_lev);
+              cur_dir:=cur_dir^.same_level;
+            end;
+            cur_dir:=cur_dir^.same_level;
+          end;
+    end;
+    with cur_dir^ do
+    begin
+      for i:=2 to cur_lev do
+        if p_trait[i-1] then
+            write(' ')
+          else
+            write(b_s[5]);
+      if cur_lev>0 then
+          if last_son then
+              write(b_s[3])
+            else
+              write(b_s[8]);
+      if whilite then
+          reverse_attr;
+      write(dir_name);
+      if whilite then
+          begin
+            reverse_attr;
+            file_is_selected:=false;
+            print_xy(5,6,long_name+cur_dir^.dir_name+'\*.*',-71);
+          end;
+    end;
+    dir_is_changing:=true;
+  end;
+end;
+{$F-}
+function current_long_file_name(x:byte):string;
+begin
+  with dir_context^ do
+    if file_is_selected then
+        current_long_file_name:=long_name+
+           cur_dir^.dir_name+'\'+cur_tab^.file_name[cur_fil-cur_1fil+1]
+      else
+        current_long_file_name:='';
+end;
+{$F+}
+procedure print_file_name(var pdata;n:word;whilite:boolean);
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  with dir_context^ do
+  begin
+    if (n<cur_1fil) or (cur_1fil=0) then
+        begin
+          cur_1fil:=1;
+          cur_tab:=files_list;
+        end;
+    while cur_1fil+15<n do
+    begin
+      inc(cur_1fil,16);
+      cur_tab:=cur_tab^.next_tab;
+    end;
+    if whilite then
+        begin
+          reverse_attr;
+          cur_fil:=n;
+        end;
+    write(cur_tab^.file_name[n-cur_1fil+1]);
+    if whilite then
+        begin
+          reverse_attr;
+          file_is_selected:=true;
+          print_xy(5,6,current_long_file_name(0),-71);
+        end;
+  end;
+end;
+
+function exit_on_dir(var pdata;n:word):boolean;
+var
+  f:boolean;
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  dir_context^.fil_cancel:=n=0;
+  fill_and_update_file;
+  f:=fil_nbr>0;
+  exit_on_dir:=f;
+end;
+
+function exit_on_file(var pdata;n:word):boolean;
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  dir_context^.fil_cancel:=n=0;
+  exit_on_file:=true;
+end;
+{$F-}
+procedure warning_unit_not_ready;
+var
+  c_l:^string;
+  box_unit:p_input_box;
+begin
+  init_main;
+  c_l:=@cur_unit^;
+  save_box(3,7,77,17);
+  push_st('CR-ESC/Continuer '+
+          '(ou cliquer sur la souris...sur "OK")...;');
+  reverse_attr;
+  draw_box(3,7,77,17,BX_DBL,BX_CLS);
+  print_xy(29,11,'Lecteur "'+c_l^+'" s‚lectionn‚',0);
+  print_xy(27,12,'n''est pas prˆt en lecture...',0);
+  push_msg(BX_USER+BX_NOTREADY,exit_wrng_unit_box,no_data);
+  push_msg(BX_QUIT,exit_wrng_unit_box,no_data);
+  init_box;
+  box_unit:=add_check_box(39,14,'OK',0,BX_USER+BX_NOTREADY);
+  box_run;
+  run_main;
+end;
+
+function get_new_disk(new_disk:byte):boolean;
+var
+  s:string;
+  c_l:string[2];
+  u_sel:boolean;
+  box_unit:p_input_box;
+  wcol,wlin,wlen,whei:byte;
+  wnbr,wcur:word;
+  wsel,w_get:boolean;
+begin
+  w_get:=false;
+  if (new_disk=0) or (new_disk>26) then
+      begin
+        if root_dir<>nil then
+            c_l:=root_dir^.dir_name[1]+':'
+          else
+            c_l:='';
+      end
+    else
+      c_l:=chr(new_disk+ord('A')-1)+':';
+  if (root_dir=nil) or ((c_l<>'') and (root_dir^.dir_name[1]<>c_l[1])) then
+      begin
+        save_box(1,10,80,13);
+        draw_box(1,10,80,13,BX_DBL,BX_CLS);
+        print_xy(2,11,'Verifying UNIT "'+c_l+'"...',0);
+        gotoxy(2,11);
+        {$I-}
+        chdir(c_l+'\');
+        u_sel:=ioresult=0;
+        chdir(sv);
+        {$I+}
+        restore_box;
+        if not(u_sel) then
+            begin
+              get_select_box(box_unit_list,wcol,wlin,wlen,whei,wnbr,wcur,wsel);
+              put_select_box(box_unit_list,wcol,wlin,wlen,whei,wnbr,last_unit,
+                             wsel);
+              redraw_box(box_unit_list);
+              cur_unit^:=c_l;
+              warning_unit_not_ready;
+            end
+          else
+            begin
+              w_get:=true;
+              last_unit:=new_disk;
+              msg_box(10,'Patientez : Parcours l''arborescence du disque...');
+              init_fill_dir_list(c_l[1]);
+              get_select_box(box_dir_list,wcol,wlin,wlen,whei,wnbr,wcur,wsel);
+              put_select_box(box_dir_list,wcol,wlin,wlen,whei,dir_nbr,1,wsel);
+              del_msg_box;
+              dir_context^.cur_lin:=0;
+              redraw_box(box_dir_list);
+              file_is_selected:=false;
+              dir_context^.is_update_file_box:=true;
+            end;
+      end;
+  get_new_disk:=w_get;
+end;
+
+function get_ord_unit(n:byte):byte;
+var
+  i_list:longint;
+  i,x:byte;
+begin
+  with dir_context^ do
+  begin
+    i:=0;
+    x:=0;
+    i_list:=1;
+    while x<n do
+    begin
+      if unit_list and i_list>0 then
+          inc(x);
+      inc(i);
+      i_list:=i_list shl 1;
+    end;
+  end;
+  get_ord_unit:=i;
+end;
+{$F+}
+function exit_on_disk(var pdata;n:word):boolean;
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  dir_context^.fil_cancel:=n=0;
+  exit_on_disk:=get_new_disk(get_ord_unit(n));
+end;
+{$F-}
+procedure free_msg_file;
+begin
+  box_dispose;
+  pop_msg(BX_USER+BX_CANCEL);
+  pop_msg(BX_USER+BX_OK);
+  pop_msg(BX_USER+BX_LOOPDRAWFILE);
+  pop_msg(BX_QUIT);
+  restore_box;
+end;
+{$F+}
+procedure on_annuler(var pdata;nmsg:word);
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  dir_context^.fil_cancel:=true;
+  free_msg_file;
+end;
+
+procedure exit_wrng_box(var pdata;nmsg:word);
+begin
+  pop_msg(BX_USER+BX_NOTDBF);
+  pop_msg(BX_QUIT);
+  box_dispose;
+  reverse_attr;
+  pop_st;
+  restore_box;
+end;
+{$F-}
+procedure init_warning_file;
+begin
+  init_main;
+  save_box(3,7,77,17);
+  push_st('CR-ESC/Continuer '+
+          '(ou cliquer sur la souris...sur "OK")...;');
+  reverse_attr;
+  draw_box(3,7,77,17,BX_DBL,BX_CLS);
+end;
+
+procedure run_warning_file;
+var
+  box_dbf:p_input_box;
+begin
+  push_msg(BX_USER+BX_NOTDBF,exit_wrng_box,no_data);
+  push_msg(BX_QUIT,exit_wrng_box,no_data);
+  init_box;
+  box_dbf:=add_check_box(39,14,'OK',0,BX_USER+BX_NOTDBF);
+  box_run;
+  run_main;
+end;
+{$F+}
+procedure on_valider(var pdata;nmsg:word);
+var
+  dir_context:p_dir_context;
+  var s:string;
+begin
+  dir_context:=@pdata;
+  dir_context^.fil_cancel:=false;
+  if (fil_nbr>0) and (current_long_file_name(0)<>'') then
+      with dir_context^ do
+      begin
+        s:=current_long_file_name(0);
+        if not(file_is_dbf(s)) then
+            begin
+              init_warning_file;
+              print_xy(31,8,'Fichier s‚lectionn‚',0);
+              print_xy(3+(73-length(s)) div 2,10,'"'+s+'"',0);
+              print_xy(27,12,'n''est pas au format dBIII...',0);
+              run_warning_file;
+              redraw_box(file_box_ok);
+            end
+          else
+            begin
+              last_dbf:=cur_dbf;
+              cur_dbf:=current_long_file_name(0);
+              free_msg_file;
+            end;
+      end
+    else
+      begin
+        init_warning_file;
+        print_xy(27,11,'Pas de Fichier … s‚lectionner',0);
+        run_warning_file;
+        redraw_box(file_box_ok);
+      end;
+end;
+{$F-}
+procedure init_unit_list;
+var
+  i_list:longint;
+  i:byte;
+  wreg:registers;
+begin
+  unit_list:=3;
+  unit_nbr:=2; (* A: et B: existent toujours... *)
+  i_list:=4;
+  i:=3;
+  first_hd:=0;
+  while i<=26 do
+  begin
+    with wreg do
+    begin
+      ah:=$36;
+      dl:=i;
+      msdos(wreg);
+      if ax<>$FFFF then
+          begin
+            unit_list:=unit_list or i_list;
+            inc(unit_nbr);
+            if (first_hd=0) and (unit_nbr>2) then
+                first_hd:=unit_nbr;
+          end
+    end;
+    inc(i);
+    i_list:=i_list shl 1;
+  end;
+  if first_hd=0 then
+      first_hd:=1;
+end;
+{$F+}
+procedure print_unit_name(var pdata;n:word;whilite:boolean);
+var
+  dir_context:p_dir_context;
+begin
+  dir_context:=@pdata;
+  if whilite then
+      reverse_attr;
+  write(chr(get_ord_unit(n)+ord('A')-1)+':');
+  if whilite then
+      reverse_attr;
+end;
+{$F-}
+procedure free_file_list;
+var
+  wfil,wsfil:p_file;
+begin
+  wfil:=files_list;
+  while wfil<>nil do
+  begin
+    wsfil:=wfil^.next_tab;
+    dispose(wfil);
+    wfil:=wsfil;
+  end;
+end;
+{$F+}
+procedure init_file_get(var pdata;nmsg:word);
+begin
+  init_main;
+  if dir_context=nil then
+      begin
+        new(dir_context);
+        dir_context^.cur_lin:=0;
+        dir_context^.is_update_file_box:=false;
+        dir_context^.last_updated_dir:=0;
+        dir_context^.last_dbf:='';
+        dir_context^.unt_exp:='';
+        dir_context^.cur_dbf:='';
+        fil_nbr:=0;
+      end;
+  save_box(3,3,77,24);
+  draw_box(3,3,77,24,BX_DBL,BX_CLS);
+  print_xy(4,4,'Fichier courant:',0);
+  draw_box(4,5,76,7,BX_DFT,BX_DFT);
+  print_xy(5,6,dir_context^.cur_dbf,-71);
+  print_xy(10,8,'Unit‚s:',0);
+  print_xy(23,8,'Repertoires:',0);
+  print_xy(51,8,'Fichiers:',0);
+  push_msg(BX_USER+BX_CANCEL,on_annuler,dir_context^);
+  push_msg(BX_USER+BX_OK,on_valider,dir_context^);
+  push_msg(BX_USER+BX_LOOPDRAWFILE,update_file_box,dir_context^);
+  push_msg(BX_QUIT,on_annuler,dir_context^);
+  init_box;
+  box_unit_list:=add_select_box(10,9,5,7,print_unit_name,dir_context^,
+                                exit_on_disk,unit_nbr,first_hd,true);
+  box_dir_list:=add_select_box(23,9,20,12,print_dir_name,dir_context^,
+                               exit_on_dir,dir_nbr,cur_lin,true);
+  box_file_list:=add_select_box(51,9,14,12,print_file_name,dir_context^,
+                                exit_on_file,fil_nbr,cur_fil,true);
+  file_box_ok:=add_check_box(30,21,'OK',4,BX_USER+BX_OK);
+  box_cancel:=add_check_box(45,21,'ANNULER',0,BX_USER+BX_CANCEL);
+  post_message(BX_USER+BX_LOOPDRAWFILE);
+  box_run;
+  run_main;
+end;
+

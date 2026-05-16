@@ -1,0 +1,15 @@
+dblast.arc: dbmouse.tpl
+  copy dbmouse.tpl a:projet.db3\*.*
+dblast.arc: dbfil.tpl
+  copy dbfil.tpl a:projet.db3\*.*
+dblast.arc: dbexp.tpl
+  copy dbexp.tpl a:projet.db3\*.*
+dblast.arc: dbrun.tpl
+  copy dbrun.tpl a:projet.db3\*.*
+dblast.arc: dbmenu.tpl
+  copy dbmenu.tpl a:projet.db3\*.*
+dblast.arc: dbbox.tpl
+  copy dbbox.tpl a:projet.db3\*.*
+dblast.arc: dbdialog.pas
+  copy dbdialog.pas a:projet.db3\*.*
+

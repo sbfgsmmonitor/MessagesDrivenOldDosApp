@@ -1,0 +1,397 @@
+{$F-}
+procedure close_draw_context;
+begin
+  with draw_context do
+  begin
+    free_exp(num_cpl);
+    free_exp(log_cpl);
+    free_exp(str_cpl);
+    close_dbf(f_dbf);
+  end;
+end;
+
+procedure exit_first_pass;
+begin
+  close_draw_context;
+  pop_msg(BX_USER+BX_OK_PASS);
+  pop_msg(BX_USER+BX_CANCEL_PASS);
+  pop_msg(BX_QUIT);
+  pop_msg(BX_USER+BX_FIRST_PASS);
+  box_dispose;
+  reverse_attr;
+  pop_st;
+  restore_box;
+end;
+
+procedure init_draw_context;
+var
+  f:boolean;
+begin
+  with dir_context^,draw_context do
+  begin
+    f:=open_dbf(f_dbf,cur_dbf);
+    cur_rec:=0;
+    str_cpl:=compil_exp(f_dbf,str_exp,'C');
+    num_cpl:=compil_exp(f_dbf,num_exp,'N');
+    log_cpl:=compil_exp(f_dbf,log_exp,'L');
+  end;
+end;
+
+procedure init_first_pass;
+var
+  f:boolean;
+begin
+  init_draw_context;
+  with draw_context do
+  begin
+    max_val:=0;
+    nbr_rec:=0;
+  end;
+end;
+
+function db_getx(x:word):word;
+begin
+  with screen_context,graph_context,draw_context do
+    db_getx:=org_x+x+1;
+end;
+
+function db_gety(x:extended):word;
+begin
+  with screen_context,graph_context,draw_context do
+    if max_val=0 then
+        db_gety:=org_y
+      else
+        db_gety:=org_y-round(x/max_val*(org_y-10-textheight('0')));
+end;
+
+function etoa(x:extended;l:byte):string;
+var
+  s,s1,s2:string;
+  i:byte;
+begin
+  str(x,s);
+  i:=pos('E',s);
+  inc(i);
+  s1:='E'+s[i];
+  inc(i);
+  while (i<=length(s)) and (s[i]='0') do
+    inc(i);
+  if i>length(s) then
+      s1:=''
+    else
+      begin
+        while (i<=length(s)) do
+        begin
+          s1:=s1+s[i];
+          inc(i);
+        end;
+      end;
+  i:=pos('E',s);
+  dec(i);
+  while (i>2) and (s[i]='0') do
+    dec(i);
+  if s[i]='.' then
+      dec(i);
+  if i+length(s1)>l then
+      i:=l-length(s1);
+  s2:=copy(s,1,i);
+  s:=s2+s1;
+  while length(s)<l do
+    s:=' '+s;
+  etoa:=s;
+end;
+
+procedure gr_filled_box(x1,y1,x2,y2:word);
+var
+  y:word;
+begin
+  if x1>x2 then
+      begin
+        y:=x1;
+        x1:=x2;
+        x2:=y;
+      end;
+  if y1>y2 then
+      begin
+        y:=y1;
+        y1:=y2;
+        y2:=y;
+      end;
+  for y:=y1 to y2 do
+  begin
+    moveto(x1,y);
+    lineto(x2,y);
+  end;
+end;
+{$F+}
+procedure wait_exit_drawing_pass(var pdata;nmsg:word);
+begin
+  post_message(BX_USER+BX_DRAWING);
+end;
+
+procedure exit_drawing_pass(var pdata;nmsg:word);
+begin
+  pop_msg(BX_USER+BX_DRAWING);
+  pop_msg(MS_ESC);
+  del_wait(BX_USER+BX_DRAWING);
+  del_wait(MS_ESC);
+  close_draw_context;
+  closegraph;
+  restore_box;
+  enable_mouse;
+end;
+
+procedure drawing_pass(var pdata;nmsg:word);
+var
+  f:boolean;
+  cur_str:string;
+  sav_val:extended;
+  x:integer;
+  {$F-}
+  procedure draw_line;
+  begin
+    with screen_context,graph_context,draw_context do
+    begin
+      if cur_rec>0 then
+          lineto(db_getx(cur_absc),db_gety(cur_val));
+      moveto(db_getx(cur_absc),db_gety(cur_val));
+    end;
+  end;
+  {$F+}
+begin
+  with screen_context,graph_context,draw_context do
+    if cur_rec<dbf_records(f_dbf) then
+        begin
+          f:=read_dbf(f_dbf,cur_rec);
+          if not(rec_is_deleted(f_dbf)) and log_exp(f_dbf,log_cpl) then
+              begin
+                cur_val:=num_exp(f_dbf,num_cpl);
+                cur_str:=string_exp(f_dbf,str_cpl);
+                case cur_graph_typ of
+                  3:begin                   (* Courbe *)
+                      if rec_width<0 then
+                          begin
+                            inc(rec_wait);
+                            if rec_wait>-rec_width then
+                                begin
+                                  sav_val:=cur_val;
+                                  cur_val:=avg_rec;
+                                  draw_line;
+                                  avg_rec:=sav_val;
+                                  rec_wait:=1;
+                                  inc(cur_absc);
+                                end
+                              else
+                                avg_rec:=((rec_wait-1)*avg_rec+cur_val)/
+                                         rec_wait;
+                          end
+                        else
+                          draw_line;
+                    end;
+                  2,1:                      (* Histo 2D *)
+                      gr_filled_box(db_getx(cur_absc+1),db_gety(cur_val),
+                                    db_getx(cur_absc)+rec_width-1,org_y-1);
+                  (*1:...*)                 (* Histo 3D *)
+                end;
+                if rec_width>textwidth('Z') then
+                    begin
+                      setcolor(cur_graph_axes-1);
+                      while (length(cur_str)>0) and
+                            (cur_str[length(cur_str)]=' ') do
+                        dec(cur_str[0]);
+                      while (length(cur_str)>0) and (cur_str[1]=' ') do
+                        cur_str:=copy(cur_str,2,length(cur_str)-1);
+                      while textwidth('Z')*length(cur_str)>=2*rec_width do
+                        dec(cur_str[0]);
+                      x:=db_getx(cur_absc)+rec2_width-
+                         textwidth('Z')*length(cur_str) div 2;
+                      while (x<0) or
+                            (x+textwidth('Z')*length(cur_str)>max_x+1) do
+                      begin
+                        dec(cur_str[0]);
+                        x:=db_getx(cur_absc)+rec2_width-
+                           textwidth('Z')*length(cur_str) div 2;
+                      end;
+                      outtextxy(x,org_y+2+textheight('Z')*
+                                  (1+(cur_absc div rec_width) mod 2),cur_str);
+                      if cur_graph_typ=3 then
+                          moveto(db_getx(cur_absc),db_gety(cur_val));
+                      inc(cur_absc,rec_width);
+                      setcolor(cur_graph_coul-1);
+                    end;
+              end;
+          inc(cur_rec);
+        end
+      else
+        begin
+          pop_msg(BX_USER+BX_DRAWING);
+          push_msg(BX_USER+BX_DRAWING,wait_exit_drawing_pass,no_data);
+        end;
+  post_message(BX_USER+BX_DRAWING);
+end;
+
+procedure init_drawing_pass(var pdata;nmsg:word);
+var
+  wgresult,i:integer;
+  w_ord,w_ord_prc:extended;
+begin
+  disable_mouse;
+  save_box(1,1,80,25);
+  enable_mouse;
+  with screen_context,graph_context,draw_context do
+  begin
+    initgraph(cur_graph_drv,cur_graph_mod,'');
+    wgresult:=graphresult;
+    if wgresult<>grok then
+        begin
+          restore_box;
+          init_warning_file;
+          print_xy(15,8,'Erreur fatale '+
+                        'sur initialisation mode graphique...',0);
+          print_xy(15,9 ,'       Pilote : '+graph_drv[cur_graph_drv],0);
+          print_xy(15,10,'         Mode : '+
+                          get_graph_mod_lib(cur_graph_drv,
+                                            cur_graph_mod),0);
+          print_xy(15,11,'         Code : '+fstr(wgresult),0);
+          print_xy(15,12,'Signification : '+grapherrormsg(wgresult),0);
+          run_warning_file;
+          pop_msg(BX_USER+BX_DRAWING);
+          pop_msg(MS_ESC);
+          is_exit_ok:=true;
+          kill_menu;
+          kill_menu;
+        end
+      else
+        begin
+          disable_mouse;
+          pop_msg(BX_USER+BX_DRAWING);
+          push_msg(BX_USER+BX_DRAWING,drawing_pass,no_data);
+          post_message(BX_USER+BX_DRAWING);
+          wait_message(BX_USER+BX_DRAWING);
+          wait_message(MS_ESC);
+          init_draw_context;
+          max_x:=getmaxx;
+          max_y:=getmaxy;
+          setcolor(cur_graph_back-1);
+          gr_filled_box(0,0,max_x,max_y);
+          setcolor(white);
+          gr_filled_box(0,max_y-textheight('E'),max_x,max_y);
+          setcolor(black);
+          outtextxy(0,max_y-textheight('E')+1,'ESC');
+          outtextxy(textwidth('ESC'),max_y-textheight('E')+1,' : Quitter');
+          setcolor(cur_graph_axes-1);
+          org_x:=textwidth('W')*8;
+          org_y:=max_y-textheight('E')*4;
+          moveto(org_x,org_y);
+          lineto(max_x,org_y);
+          moveto(max_x,org_y);
+          lineto(max_x-4,org_y-4);
+          moveto(max_x,org_y);
+          lineto(max_x-4,org_y+4);
+          moveto(org_x,org_y);
+          lineto(org_x,0);
+          moveto(org_x,0);
+          lineto(org_x-4,4);
+          moveto(org_x,0);
+          lineto(org_x+4,4);
+          outtextxy(org_x+11,0,dir_context^.unt_exp);
+          w_ord:=0;
+          w_ord_prc:=max_val*0.1;
+          while w_ord<=max_val do
+          begin
+            outtextxy(0,db_gety(w_ord)-textheight('0')+1,etoa(w_ord,7));
+            moveto(org_x,db_gety(w_ord));
+            lineto(org_x-5,db_gety(w_ord));
+            if w_ord_prc>0 then
+                w_ord:=w_ord+w_ord_prc
+              else
+                w_ord:=max_val+1;
+          end;
+          rec2_width:=0;
+          if (nbr_rec>0) and (nbr_rec<max_x-10-org_x) then
+              begin
+                rec_width:=(max_x-10-org_x) div nbr_rec;
+                if cur_graph_typ<>3 then
+                    rec2_width:=rec_width div 2;
+              end
+            else
+              begin
+                rec_wait:=0;
+                rec_width:=-nbr_rec div (max_x-10-org_x);
+                cur_graph_typ:=3;
+              end;
+          cur_absc:=0;
+          cur_val:=0;
+          setcolor(cur_graph_coul-1);
+          if cur_graph_typ=3 then
+              moveto(db_getx(cur_absc),db_gety(cur_val));
+        end;
+  end;
+end;
+
+procedure first_pass(var pdata;nmsg:word);
+var
+  f:boolean;
+begin
+  with draw_context do
+  begin
+    if cur_rec<dbf_records(f_dbf) then
+        begin
+          f:=read_dbf(f_dbf,cur_rec);
+          if not(rec_is_deleted(f_dbf)) and log_exp(f_dbf,log_cpl) then
+              begin
+                cur_val:=num_exp(f_dbf,num_cpl);
+                if cur_val>max_val then
+                    max_val:=cur_val;
+                inc(nbr_rec);
+              end;
+          inc(cur_rec);
+          post_message(BX_USER+BX_FIRST_PASS);
+        end
+      else
+        begin
+          exit_first_pass;
+          push_msg(BX_USER+BX_DRAWING,init_drawing_pass,no_data);
+          push_msg(MS_ESC,exit_drawing_pass,no_data);
+          post_message(BX_USER+BX_DRAWING);
+        end;
+  end;
+end;
+
+procedure ok_first_pass(var pdata;nmsg:word);
+begin
+end;
+
+procedure cancel_first_pass(var pdata;nmsg:word);
+begin
+  exit_first_pass;
+end;
+
+procedure init_draw(var pdata;nmsg:word);
+var
+  s:string;
+  box_ok,box_cancel:p_input_box;
+begin
+  if is_init_dbf_ok then
+      if is_expr_dbf_ok then
+          begin
+            init_first_pass;
+            push_msg(BX_USER+BX_FIRST_PASS,first_pass,no_data);
+            post_message(BX_USER+BX_FIRST_PASS);
+            save_box(3,7,77,17);
+            push_st('CR/OK;ESC/ANNULER '+
+                    '(ou cliquer sur la souris)...;');
+            reverse_attr;
+            draw_box(3,7,77,17,BX_DBL,BX_CLS);
+            s:='Parcours de "'+dir_context^.cur_dbf+'" en cours...';
+            print_xy(4+(73-length(s)) div 2,10,s,0);
+            push_msg(BX_USER+BX_OK_PASS,ok_first_pass,no_data);
+            push_msg(BX_USER+BX_CANCEL_PASS,cancel_first_pass,no_data);
+            push_msg(BX_QUIT,cancel_first_pass,no_data);
+            init_box;
+            box_ok:=add_check_box(32,14,'OK',0,BX_USER+BX_OK_PASS);
+            box_cancel:=add_check_box(42,14,'ANNULE',0,BX_USER+BX_CANCEL_PASS);
+            box_run;
+          end;
+end;
+

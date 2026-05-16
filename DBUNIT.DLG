@@ -1,0 +1,53 @@
+{$F-}
+procedure free_msg_saisie_unite;
+begin
+  box_dispose;
+  pop_msg(BX_USER+BX_CANCEL);
+  pop_msg(BX_USER+BX_OK);
+  pop_msg(BX_QUIT);
+  restore_box;
+  close_dbf(dir_context^.f_dbf);
+end;
+{$F+}
+procedure on_annuler_saisie_unite(var pdata;nmsg:word);
+begin
+  free_msg_saisie_unite;
+  with dir_context^ do
+    unt_exp:=unt_sav;
+end;
+
+procedure on_valider_saisie_unite(var pdata;nmsg:word);
+begin
+  free_msg_saisie_unite;
+end;
+
+procedure init_saisie_unite(var pdata;nmsg:word);
+var
+  box_unt,box_fld,box_ok,box_cancel:p_input_box;
+begin
+  if is_init_dbf_ok then
+      with dir_context^ do
+      begin
+        init_main;
+        unt_sav:=unt_exp;
+        save_box(3,3,77,24);
+        draw_box(3,3,77,24,BX_DBL,BX_CLS);
+        print_xy(4,4,'Fichier courant:',0);
+        draw_box(4,5,76,7,BX_DFT,BX_DFT);
+        print_xy(5,6,cur_dbf,-71);
+        print_xy(4,12,'Unit‚:',0);
+        print_xy(61,8,'Liste Champs:',0);
+        push_msg(BX_USER+BX_CANCEL,on_annuler_saisie_unite,no_data);
+        push_msg(BX_USER+BX_OK,on_valider_saisie_unite,no_data);
+        push_msg(BX_QUIT,on_annuler_saisie_unite,no_data);
+        init_box;
+        box_unt:=add_input_box(4,13,unt_exp,57,valid_unt_exp);
+        box_ok:=add_check_box(30,21,'OK',4,BX_USER+BX_OK);
+        box_cancel:=add_check_box(45,21,'ANNULER',0,BX_USER+BX_CANCEL);
+        box_fld:=add_select_box(61,9,16,12,print_dbf_fld,no_data,exit_dbf_fld,
+                                dbf_fields(f_dbf),1,false);
+        box_run;
+        run_main;
+      end;
+end;
+
