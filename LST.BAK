@@ -1,0 +1,7 @@
+uses printer;
+begin
+  writeln(lst,#$1B#18);
+  writeln('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+  close(lst);
+end.
+
